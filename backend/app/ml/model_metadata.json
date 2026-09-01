@@ -1,0 +1,176 @@
+{
+    "model_type": "RandomForestClassifier",
+    "training_timestamp": "2026-08-29T14:04:18.694144",
+    "dataset_size": 20000,
+    "train_size": 14000,
+    "val_size": 3000,
+    "test_size": 3000,
+    "train_time_range": [
+        "2026-05-31 13:54:49.839696",
+        "2026-08-02 14:02:26.631180"
+    ],
+    "val_time_range": [
+        "2026-08-02 14:09:00.848682",
+        "2026-08-16 01:52:32.407278"
+    ],
+    "test_time_range": [
+        "2026-08-16 01:58:52.084955",
+        "2026-08-29 13:52:24.977684"
+    ],
+    "features": [
+        "amount",
+        "hour_of_day",
+        "customer_transaction_count",
+        "customer_success_count",
+        "customer_failed_count",
+        "customer_dispute_count",
+        "customer_average_amount",
+        "customer_tenure_days",
+        "previous_success_rate",
+        "previous_transaction_count",
+        "previous_dispute_count",
+        "historical_behavior_consistency",
+        "historical_risk_rate",
+        "merchant_average_amount",
+        "merchant_historical_risk_rate",
+        "merchant_customer_relationship_days",
+        "transaction_velocity_10m",
+        "transaction_velocity_1h",
+        "amount_deviation_ratio",
+        "device_age_days",
+        "location_distance_km",
+        "device_risk_indicator",
+        "location_anomaly_score",
+        "payment_instrument_risk",
+        "behavior_change_score",
+        "is_unusual_hour",
+        "is_new_device",
+        "is_new_payment_instrument",
+        "known_device",
+        "known_payment_instrument",
+        "payment_method"
+    ],
+    "excluded_features": [
+        "id",
+        "transaction_id",
+        "merchant_id",
+        "customer_id",
+        "timestamp",
+        "status",
+        "was_refunded",
+        "was_chargebacked",
+        "scenario_type",
+        "risk_reason_codes",
+        "risk_label"
+    ],
+    "class_distribution": {
+        "train_risky": 1670,
+        "train_total": 14000,
+        "val_risky": 343,
+        "val_total": 3000,
+        "test_risky": 365,
+        "test_total": 3000
+    },
+    "chosen_threshold": 0.4,
+    "validation_metrics": {
+        "precision": 0.9968253968253968,
+        "recall": 0.9154518950437318,
+        "f1": 0.9544072948328267,
+        "roc_auc": 0.9932534226659102,
+        "pr_auc": 0.975226597178945,
+        "tn": 2656,
+        "fp": 1,
+        "fn": 29,
+        "tp": 314,
+        "total": 3000,
+        "risky_count": 343,
+        "legit_count": 2657,
+        "false_positive_rate": 0.0003763643206624012,
+        "false_negative_rate": 0.08454810495626822
+    },
+    "test_metrics": {
+        "precision": 1.0,
+        "recall": 0.9397260273972603,
+        "f1": 0.9689265536723164,
+        "roc_auc": 0.9918489251644096,
+        "pr_auc": 0.9734470927421068,
+        "tn": 2635,
+        "fp": 0,
+        "fn": 22,
+        "tp": 343,
+        "total": 3000,
+        "risky_count": 365,
+        "legit_count": 2635,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.06027397260273973
+    },
+    "random_seed": 42,
+    "preprocessing": "StandardScaler + OneHotEncoder",
+    "anomaly_performance": {
+        "legitimate_unusual_time": {
+            "total": 501,
+            "flagged": 0
+        },
+        "legitimate_new_device": {
+            "total": 557,
+            "flagged": 0
+        },
+        "legitimate_travel": {
+            "total": 505,
+            "flagged": 0
+        },
+        "legitimate_high_value": {
+            "total": 548,
+            "flagged": 0
+        }
+    },
+    "demo_performance": [
+        {
+            "id": "DEMO-RS-001",
+            "truth": 0,
+            "pred": 0,
+            "prob": 0.17,
+            "scenario": "legitimate_high_value"
+        },
+        {
+            "id": "DEMO-RS-002",
+            "truth": 1,
+            "pred": 1,
+            "prob": 0.99,
+            "scenario": "amount_velocity_device_anomaly"
+        },
+        {
+            "id": "DEMO-RS-003",
+            "truth": 0,
+            "pred": 0,
+            "prob": 0.0,
+            "scenario": "normal"
+        },
+        {
+            "id": "DEMO-RS-004",
+            "truth": 0,
+            "pred": 1,
+            "prob": 0.82,
+            "scenario": "conflicting_evidence"
+        },
+        {
+            "id": "DEMO-RS-005",
+            "truth": 1,
+            "pred": 1,
+            "prob": 0.99,
+            "scenario": "subtle_risk"
+        }
+    ],
+    "feature_importances": {
+        "historical_behavior_consistency": 0.49385719289881225,
+        "transaction_velocity_1h": 0.0821392642269576,
+        "transaction_velocity_10m": 0.06237792009294494,
+        "is_new_payment_instrument": 0.06217229541814524,
+        "known_payment_instrument": 0.06031971006305228,
+        "payment_instrument_risk": 0.05538957195142648,
+        "amount": 0.01887016897146907,
+        "hour_of_day": 0.01566265776378753,
+        "amount_deviation_ratio": 0.0146864765120815,
+        "merchant_average_amount": 0.013301174284847127
+    }
+}

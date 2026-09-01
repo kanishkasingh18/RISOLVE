@@ -1,31 +1,51 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import Dashboard from './components/Dashboard';
+import { Login } from './components/Login';
+import { fetchCurrentUser, clearToken } from './api/auth';
+import { setOnUnauthorizedCallback } from './api/api';
 
 function App() {
-  return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-xl shadow-lg p-8 text-center space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">
-            RISOLVE
-          </h1>
-          <p className="text-lg font-medium text-blue-600">
-            Context-Aware Payment Risk Resolution Agent
-          </p>
-        </div>
-        
-        <div className="py-4 border-y border-gray-100">
-          <p className="text-gray-600 italic">
-            "From Risk Detection to Risk Resolution."
-          </p>
-        </div>
-        
-        <div className="inline-block bg-blue-50 rounded-full px-4 py-2">
-          <span className="text-sm font-semibold text-blue-700">
-            Phase 0 — Foundation
-          </span>
-        </div>
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // Handle 401 Unauthorized globally
+    setOnUnauthorizedCallback(() => {
+      setUser(null);
+    });
+
+    fetchCurrentUser()
+      .then((u) => {
+        setUser(u);
+      })
+      .catch(() => {
+        setUser(null);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
+  const handleLogout = () => {
+    clearToken();
+    setUser(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#0d1117] text-slate-100 flex flex-col items-center justify-center font-mono">
+        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p className="text-xs text-slate-400">Verifying Operator Authentication...</p>
       </div>
-    </div>
+    );
+  }
+
+  if (!user) {
+    return <Login onLoginSuccess={(loggedInUser) => setUser(loggedInUser)} />;
+  }
+
+  return (
+    <Dashboard currentUser={user} onLogout={handleLogout} />
   );
 }
 

@@ -38,6 +38,7 @@ npm-debug.log*
 
 # Database
 *.db
+!risolve.db
 *.sqlite3
 
 # IDE

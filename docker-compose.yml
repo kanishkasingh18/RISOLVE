@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  risolve:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - RISOLVE_ENV=production
+      - RISOLVE_AUTH_MODE=demo
+      - RISOLVE_AUTH_SECRET=risolve-production-secret-key-64-bytes-entropy-2026-key
+      - RISOLVE_ALLOWED_ORIGINS=*
+      - LOG_LEVEL=INFO
+      - AI_PROVIDER=mock
+    restart: unless-stopped
