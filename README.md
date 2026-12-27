@@ -280,10 +280,35 @@ export RISOLVE_ALLOWED_ORIGINS="https://your-domain.com"
 docker compose up --build
 ```
 
-### Recommended Low-Cost / Free Hosting Architecture
-- **Frontend:** Vercel or Cloudflare Pages (free tier) serving `frontend/dist` with `VITE_API_BASE` pointing to your backend API URL.
-- **Backend:** Render, Railway, or Fly.io (low-cost/free tier) running `uvicorn app.main:app` with `RISOLVE_ENV=production`, `RISOLVE_AUTH_MODE=production`, and a >= 32-char `RISOLVE_AUTH_SECRET`.
-- **Database:** Managed PostgreSQL (Neon or Supabase free tier) via `DATABASE_URL` *(Note: PostgreSQL runtime compatibility is currently **unverified**; `psycopg2-binary` must be added to `backend/requirements.txt`, and `scripts/train_risk_model.py` / `scripts/update_db.py` currently use `sqlite3` directly).*
+### Free Public Portfolio Deployment (Render + Vercel)
+
+RISOLVE includes [`render.yaml`](render.yaml) and [`frontend/vercel.json`](frontend/vercel.json) for zero-cost portfolio hosting:
+
+#### 1. Backend on Render (Free Web Service)
+- **Repository:** `https://github.com/kanishkasingh18/RISOLVE`
+- **Root Directory:** *(leave blank / repo root)*
+- **Runtime:** Python 3 (`PYTHON_VERSION=3.12.7`)
+- **Build Command:** `pip install -r backend/requirements.txt`
+- **Start Command:** `uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/api/health`
+- **Environment Variables:**
+  - `RISOLVE_ENV=production`
+  - `RISOLVE_AUTH_MODE=public_demo` *(seeds `analyst`, `manager`, and `viewer` only; disables `admin` login so public visitors cannot trigger admin simulator controls)*
+  - `RISOLVE_AUTO_SEED_DEMO=true` *(auto-generates 60 synthetic transactions + `DEMO-RS-001..005` on first boot when SQLite is missing)*
+  - `AI_PROVIDER=mock`
+  - `DATABASE_URL=sqlite:///./risolve_demo.db`
+  - `RISOLVE_AUTH_SECRET=<generate 32+ character random secret>`
+  - `RISOLVE_ALLOWED_ORIGINS=https://your-vercel-app.vercel.app` *(exact Vercel origin, no trailing slash)*
+
+#### 2. Frontend on Vercel (Free Hobby Tier)
+- **Root Directory:** `frontend`
+- **Framework Preset:** `Vite`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variables:**
+  - `VITE_API_BASE=https://your-render-service.onrender.com/api`
+
+> **Note:** On Render's free tier, the SQLite file is ephemeral and resets when the service spins down or redeploys; `RISOLVE_AUTO_SEED_DEMO=true` automatically re-populates synthetic demo data on startup. PostgreSQL runtime compatibility is currently **unverified** (`psycopg2-binary` is not in `requirements.txt`, and `scripts/train_risk_model.py` / `scripts/update_db.py` use `sqlite3` directly).
 
 ---
 

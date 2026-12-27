@@ -53,11 +53,14 @@ def init_db():
                 except Exception as e:
                     pass
 
-    # Seed demo users if auth mode is demo
+    # Seed demo users and synthetic portfolio data if running in demo / public_demo mode
     from app.auth.service import seed_demo_users
+    from app.database.seed_demo import seed_synthetic_portfolio_data
     db = SessionLocal()
     try:
         seed_demo_users(db)
+        if settings.RISOLVE_AUTO_SEED_DEMO and settings.RISOLVE_AUTH_MODE.lower().strip() in ("demo", "public_demo"):
+            seed_synthetic_portfolio_data(db)
     finally:
         db.close()
 

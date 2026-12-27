@@ -14,10 +14,11 @@ class Settings(BaseSettings):
     )
     
     # Security & Auth Settings
-    RISOLVE_AUTH_MODE: str = os.getenv("RISOLVE_AUTH_MODE", "demo")  # demo, production
+    RISOLVE_AUTH_MODE: str = os.getenv("RISOLVE_AUTH_MODE", "demo")  # demo, public_demo, production
     RISOLVE_AUTH_SECRET: str = os.getenv("RISOLVE_AUTH_SECRET", "risolve-dev-secret-key-change-in-production-2026")
     RISOLVE_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("RISOLVE_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
     RISOLVE_ALLOWED_ORIGINS: str = os.getenv("RISOLVE_ALLOWED_ORIGINS", "http://localhost:5173")
+    RISOLVE_AUTO_SEED_DEMO: bool = os.getenv("RISOLVE_AUTO_SEED_DEMO", "true").lower() in ("1", "true", "yes")
 
     # AI Provider Settings
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock")  # mock, gemini
@@ -33,7 +34,9 @@ class Settings(BaseSettings):
 
         if env_clean == "production":
             if auth_clean == "demo":
-                raise ValueError("CONFIG ERROR: RISOLVE_ENV='production' cannot run with RISOLVE_AUTH_MODE='demo'. Set RISOLVE_AUTH_MODE='production'.")
+                raise ValueError("CONFIG ERROR: RISOLVE_ENV='production' cannot run with RISOLVE_AUTH_MODE='demo'. Set RISOLVE_AUTH_MODE='production' or 'public_demo'.")
+            if auth_clean not in ("production", "public_demo"):
+                raise ValueError(f"CONFIG ERROR: Unsupported RISOLVE_AUTH_MODE='{self.RISOLVE_AUTH_MODE}' in production.")
             if self.RISOLVE_AUTH_SECRET == "risolve-dev-secret-key-change-in-production-2026" or len(self.RISOLVE_AUTH_SECRET) < 32:
                 raise ValueError("CONFIG ERROR: Insecure or default RISOLVE_AUTH_SECRET in production environment. A high-entropy secret (>= 32 chars) is required.")
             if self.RISOLVE_ALLOWED_ORIGINS.strip() == "*":

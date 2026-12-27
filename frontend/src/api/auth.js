@@ -1,5 +1,6 @@
+import { API_BASE } from './config';
+
 const TOKEN_KEY = 'risolve_auth_token';
-const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
 export const UserRole = {
   READ_ONLY: 'READ_ONLY',

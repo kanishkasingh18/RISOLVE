@@ -32,11 +32,14 @@ DEMO_USERS = [
 ]
 
 def seed_demo_users(db: Session):
-    """Seed demo accounts if auth mode is demo and users do not already exist."""
-    if settings.RISOLVE_AUTH_MODE.lower() != "demo":
+    """Seed demo accounts if auth mode is demo or public_demo and users do not already exist."""
+    mode = settings.RISOLVE_AUTH_MODE.lower().strip()
+    if mode not in ("demo", "public_demo"):
         return
 
     for user_def in DEMO_USERS:
+        if mode == "public_demo" and user_def["role"] == UserRole.RISK_ADMIN:
+            continue
         existing = db.query(User).filter(User.username == user_def["username"]).first()
         if not existing:
             user = User(
@@ -51,7 +54,10 @@ def seed_demo_users(db: Session):
     db.commit()
 
 def get_user_by_username(db: Session, username: str) -> User | None:
-    return db.query(User).filter(User.username == username, User.is_active == True).first()
+    user = db.query(User).filter(User.username == username, User.is_active == True).first()
+    if user and settings.RISOLVE_AUTH_MODE.lower().strip() == "public_demo" and user.role == UserRole.RISK_ADMIN:
+        return None
+    return user
 
 def authenticate_user(db: Session, username: str, password: str) -> User | None:
     user = get_user_by_username(db, username)

@@ -154,3 +154,65 @@ def test_sensitive_data_filter_redacts_query_tokens_and_json_secrets():
     flt.filter(rec2)
     assert "my_secret_pw" not in rec2.msg
     assert "[REDACTED]" in rec2.msg
+
+
+def test_public_demo_mode_blocks_admin_and_seeds_empty_db(tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Base, Transaction, User
+    from app.database.seed_demo import seed_synthetic_portfolio_data
+    from app.auth.service import seed_demo_users, get_user_by_username
+    from app.core import config
+
+    s = Settings(
+        RISOLVE_ENV="production",
+        RISOLVE_AUTH_MODE="public_demo",
+        RISOLVE_AUTH_SECRET="b" * 40,
+        RISOLVE_ALLOWED_ORIGINS="https://risolve.vercel.app",
+    )
+    s.validate_configuration()
+
+    db_file = tmp_path / "ephemeral_render.db"
+    eng = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    TestSession = sessionmaker(bind=eng)
+    db = TestSession()
+    try:
+        monkeypatch.setattr(config.settings, "RISOLVE_AUTH_MODE", "public_demo")
+        seed_demo_users(db)
+        assert db.query(User).filter(User.username == "admin").first() is None
+        assert db.query(User).filter(User.username == "analyst").first() is not None
+        assert get_user_by_username(db, "admin") is None
+
+        seeded = seed_synthetic_portfolio_data(db, total_transactions=60)
+        assert seeded is True
+        assert db.query(Transaction).count() == 60
+        assert db.query(Transaction).filter(Transaction.transaction_id == "DEMO-RS-004").first() is not None
+    finally:
+        db.close()
+        eng.dispose()
+
+
+def test_public_demo_blocks_admin_login_and_simulator_routes(monkeypatch):
+    from app.core import config
+
+    init_db()
+    prev = app.dependency_overrides.pop(get_current_user, None)
+    monkeypatch.setattr(config.settings, "RISOLVE_AUTH_MODE", "public_demo")
+    try:
+        # Admin login must be rejected in public_demo mode
+        admin_login = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+        assert admin_login.status_code == 401
+
+        # Non-admin demo roles can log in, but cannot access admin routes or simulator controls
+        for uname, pw in (("analyst", "analyst123"), ("manager", "manager123"), ("viewer", "viewer123")):
+            login_res = client.post("/api/auth/login", json={"username": uname, "password": pw})
+            assert login_res.status_code == 200
+            hdr = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+            assert client.get("/api/auth/users", headers=hdr).status_code == 403
+            assert client.post("/api/demo/start", headers=hdr).status_code == 403
+            assert client.post("/api/demo/pause", headers=hdr).status_code == 403
+            assert client.post("/api/demo/stop", headers=hdr).status_code == 403
+    finally:
+        if prev is not None:
+            app.dependency_overrides[get_current_user] = prev

@@ -1,7 +1,6 @@
 import { CONNECTION_STATES, EVENT_TYPES } from './eventTypes';
 import { getToken } from '../api/auth';
-
-const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+import { API_BASE } from '../api/config';
 
 export class EventStreamClient {
   constructor(options = {}) {

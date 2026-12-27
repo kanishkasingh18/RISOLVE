@@ -12,7 +12,7 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Context-Aware Payment Risk Resolution Agent API",
     version=settings.VERSION,
-    docs_url="/docs" if settings.RISOLVE_AUTH_MODE.lower() == "demo" else None,
+    docs_url="/docs" if settings.RISOLVE_AUTH_MODE.lower() in ("demo", "public_demo") else None,
     redoc_url=None,
 )
 

@@ -85,9 +85,9 @@ export function Login({ onLoginSuccess }) {
 
           <div className="relative z-10 mt-8 pt-4 border-t border-white/10 flex items-center justify-between text-[11px] text-emerald-200/80">
             <span>Role-Based Access Control</span>
-            {authMode === 'demo' && (
+            {(authMode === 'demo' || authMode === 'public_demo') && (
               <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 font-semibold">
-                Demo Mode
+                {authMode === 'public_demo' ? 'Public Demo' : 'Demo Mode'}
               </span>
             )}
           </div>
@@ -167,7 +167,7 @@ export function Login({ onLoginSuccess }) {
             </button>
           </form>
 
-          {authMode === 'demo' && (
+          {(authMode === 'demo' || authMode === 'public_demo') && (
             <div className="mt-7 pt-5 border-t border-[#E2ECE7]">
               <div className="flex items-center justify-between text-xs text-[#5A7168] mb-2.5">
                 <span className="font-semibold flex items-center gap-1.5">
@@ -176,7 +176,7 @@ export function Login({ onLoginSuccess }) {
                 <span className="text-[11px]">Enter password to sign in</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {DEMO_ROLES.map((preset) => (
+                {DEMO_ROLES.filter((preset) => !(authMode === 'public_demo' && preset.username === 'admin')).map((preset) => (
                   <button
                     key={preset.username}
                     type="button"
