@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { useRealtime } from '../realtime/RealtimeContext';
+import { useRealtime } from '../realtime/useRealtime';
 import { UserRole, hasRole } from '../api/auth';
 import { Play, Pause, Square, Zap, Lock } from 'lucide-react';
 
 export default function DemoSimulationControl({ currentUser }) {
   const { demoStatus, startDemo, pauseDemo, stopDemo } = useRealtime();
   const [loadingAction, setLoadingAction] = useState(false);
+  const [actionError, setActionError] = useState(null);
 
   const isAdmin = hasRole(currentUser?.role, UserRole.RISK_ADMIN);
   const status = demoStatus?.status || 'STOPPED';
@@ -15,48 +16,45 @@ export default function DemoSimulationControl({ currentUser }) {
   const handleAction = async (actionFn) => {
     if (!isAdmin) return;
     setLoadingAction(true);
+    setActionError(null);
     try {
       await actionFn();
     } catch (err) {
-      console.error('[DemoControl] Error toggling simulation action:', err);
+      setActionError(err.message || 'Failed to update simulator state.');
     } finally {
       setLoadingAction(false);
     }
   };
 
   return (
-    <div className="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 shadow-xl backdrop-blur-md space-y-3">
-      {/* Header with Safety Label */}
-      <div className="flex items-center justify-between">
+    <div className="bg-white border border-[#E2ECE7] rounded-2xl p-5 shadow-sm space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-400">
+          <div className="p-2 bg-amber-50 border border-amber-200 rounded-xl text-amber-600">
             <Zap className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs font-black font-mono tracking-tight text-white uppercase">
-                Demo Transaction Stream
-              </h3>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                DEMO / SIMULATION MODE
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm font-bold text-[#0F2922]">Live Transaction Simulator</h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                SIMULATION MODE
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 font-sans">
-              Development-only synthetic transaction event generator
+            <p className="text-xs text-[#5A7168]">
+              Generates synthetic transactions (tagged SIM) and streams live SSE events into the queue.
             </p>
           </div>
         </div>
 
-        {/* Status Indicator */}
         <div className="flex items-center gap-2 font-mono text-xs">
           <span
             className={`w-2.5 h-2.5 rounded-full ${
-              isRunning ? 'bg-emerald-400 animate-ping' : isPaused ? 'bg-amber-400' : 'bg-slate-600'
+              isRunning ? 'bg-emerald-500 animate-ping' : isPaused ? 'bg-amber-500' : 'bg-slate-400'
             }`}
           />
           <span
-            className={`font-bold text-[11px] uppercase ${
-              isRunning ? 'text-emerald-400' : isPaused ? 'text-amber-400' : 'text-slate-400'
+            className={`font-bold text-xs uppercase ${
+              isRunning ? 'text-emerald-700' : isPaused ? 'text-amber-700' : 'text-[#5A7168]'
             }`}
           >
             {status}
@@ -64,56 +62,58 @@ export default function DemoSimulationControl({ currentUser }) {
         </div>
       </div>
 
-      {!isAdmin && (
-        <div className="p-2 bg-slate-950 border border-slate-800 rounded-xl text-[11px] font-mono text-slate-400 flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 text-amber-400" />
-          <span>RISK ADMIN REQUIRED: Only Risk Administrators can operate the live demo simulator.</span>
+      {actionError && (
+        <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700">
+          {actionError}
         </div>
       )}
 
-      {/* Control Buttons */}
-      <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+      {!isAdmin && (
+        <div className="p-2.5 bg-[#F8FBFA] border border-[#E2ECE7] rounded-xl text-xs text-[#5A7168] flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5 text-amber-600" />
+          <span>Risk Admin role required to start or stop the transaction simulator.</span>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#EEF4F1]">
         <div className="flex items-center gap-2">
           {!isRunning ? (
             <button
               onClick={() => handleAction(() => startDemo(3.5))}
               disabled={loadingAction || !isAdmin}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold transition shadow-lg shadow-emerald-600/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D5C43] hover:bg-[#0A4A36] text-white text-xs font-semibold transition disabled:opacity-40 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
-              <span>{isPaused ? 'RESUME DEMO' : 'START DEMO'}</span>
+              <span>{isPaused ? 'Resume Simulator' : 'Start Simulator'}</span>
             </button>
           ) : (
             <button
               onClick={() => handleAction(pauseDemo)}
               disabled={loadingAction || !isAdmin}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-mono font-bold transition shadow-lg shadow-amber-600/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition disabled:opacity-40 cursor-pointer"
             >
               <Pause className="w-3.5 h-3.5 fill-current" />
-              <span>PAUSE DEMO</span>
+              <span>Pause</span>
             </button>
           )}
 
           <button
             onClick={() => handleAction(stopDemo)}
             disabled={loadingAction || status === 'STOPPED' || !isAdmin}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono font-bold transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F4F8F6] hover:bg-[#E7F1EC] border border-[#E2ECE7] text-[#0F2922] text-xs font-semibold transition disabled:opacity-40 cursor-pointer"
           >
             <Square className="w-3.5 h-3.5 fill-current" />
-            <span>STOP</span>
+            <span>Stop</span>
           </button>
         </div>
 
-        {/* Telemetry Metrics */}
-        <div className="flex items-center gap-4 text-[11px] font-mono text-slate-400">
-          <div>
-            <span>Generated: </span>
-            <span className="font-bold text-slate-200">{demoStatus?.events_generated || 0}</span>
-          </div>
-          <div>
-            <span>Rate: </span>
-            <span className="font-bold text-slate-200">{demoStatus?.interval_seconds || 4}s</span>
-          </div>
+        <div className="flex items-center gap-4 text-xs font-mono text-[#5A7168]">
+          <span>
+            Generated: <strong className="text-[#0F2922]">{demoStatus?.events_generated || 0}</strong>
+          </span>
+          <span>
+            Rate: <strong className="text-[#0F2922]">{demoStatus?.interval_seconds || 4}s</strong>
+          </span>
         </div>
       </div>
     </div>

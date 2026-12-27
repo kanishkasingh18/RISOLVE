@@ -27,7 +27,8 @@ venv/
 
 # Env
 .env
-.env.local
+.env.*
+!.env.example
 
 # Node
 node_modules/
@@ -38,8 +39,12 @@ npm-debug.log*
 
 # Database
 *.db
-!risolve.db
 *.sqlite3
+
+# Local scripts & phase audit artifacts
+change_admin_password.py
+RISOLVE_BASELINE_AUDIT.md
+RISOLVE_PHASE*.md
 
 # IDE
 .vscode/

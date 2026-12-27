@@ -1,4 +1,4 @@
-import { CONNECTION_STATES } from './eventTypes';
+import { CONNECTION_STATES, EVENT_TYPES } from './eventTypes';
 import { getToken } from '../api/auth';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
@@ -71,7 +71,7 @@ export class EventStreamClient {
         this._resetHeartbeat();
       };
 
-      this.eventSource.onmessage = (e) => {
+      const handleIncomingMessage = (e) => {
         this._resetHeartbeat();
         try {
           const eventData = JSON.parse(e.data);
@@ -81,7 +81,12 @@ export class EventStreamClient {
         }
       };
 
-      // Listen to specific SSE event types if dispatched with event header
+      this.eventSource.onmessage = handleIncomingMessage;
+
+      // Backend dispatches named SSE events (event: <EVENT_TYPE>); register listeners for all known types
+      Object.values(EVENT_TYPES).forEach((evtType) => {
+        this.eventSource.addEventListener(evtType, handleIncomingMessage);
+      });
       this.eventSource.onerror = (err) => {
         console.warn('[EventStream] Connection error:', err);
         this.eventSource.close();

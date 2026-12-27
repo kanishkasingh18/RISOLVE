@@ -238,20 +238,41 @@ class MockProvider(AIProvider):
 
 class GeminiProvider(AIProvider):
     def __init__(self):
-        self.api_key = os.getenv("AI_API_KEY")
+        from app.core.config import settings
+        self.api_key = (
+            os.getenv("LLM_API_KEY")
+            or os.getenv("GEMINI_API_KEY")
+            or os.getenv("AI_API_KEY")
+            or settings.LLM_API_KEY
+        )
         if not self.api_key:
-            raise ValueError("AI_API_KEY environment variable is not set. Cannot use GeminiProvider.")
-        # In a real app, we would initialize the google.genai client here.
-        # from google import genai
-        # self.client = genai.Client(api_key=self.api_key)
+            raise ValueError("LLM_API_KEY environment variable is not set. Cannot use GeminiProvider.")
+        self.model_name = os.getenv("LLM_MODEL", settings.LLM_MODEL)
+        from google import genai
+        self.client = genai.Client(api_key=self.api_key)
 
     def generate_structured_response(self, prompt: str, schema_class) -> dict:
-        # Real implementation would call the LLM and enforce structured output.
-        raise NotImplementedError("Live GeminiProvider not fully implemented in this phase.")
+        from google.genai import types
+        response = self.client.models.generate_content(
+            model=self.model_name,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=schema_class,
+                temperature=0.1,
+            ),
+        )
+        parsed = getattr(response, "parsed", None)
+        if parsed is not None:
+            if hasattr(parsed, "model_dump"):
+                return parsed.model_dump()
+            if isinstance(parsed, dict):
+                return parsed
+        return json.loads(response.text)
 
 def get_ai_provider() -> AIProvider:
-    provider_name = os.getenv("AI_PROVIDER", "mock").lower()
+    from app.core.config import settings
+    provider_name = os.getenv("AI_PROVIDER", settings.AI_PROVIDER).lower()
     if provider_name == "gemini":
         return GeminiProvider()
-    else:
-        return MockProvider()
+    return MockProvider()

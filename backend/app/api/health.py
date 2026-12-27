@@ -1,22 +1,15 @@
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy import text, inspect
 from datetime import datetime, timezone
 
-from app.database.session import SessionLocal
+from app.database.session import get_db, engine
 from app.services.risk_scoring import risk_scoring_service
 from app.ai.provider import get_ai_provider
 from app.events.bus import event_bus
 from app.core.config import settings
 
 router = APIRouter(tags=["health"])
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 @router.get("/health")
@@ -50,24 +43,19 @@ def operational_readiness_check(response: Response, db: Session = Depends(get_db
     overall_status = "ready"
 
     # 1. Database Check
+    db_type = engine.dialect.name.upper() if engine.dialect.name != "sqlite" else "SQLite"
     try:
         db.execute(text("SELECT 1"))
-        components["database"] = {"status": "connected", "type": "SQLite"}
+        components["database"] = {"status": "connected", "type": db_type}
     except Exception as e:
         overall_status = "unhealthy"
-        components["database"] = {"status": "failed", "error": str(e)}
+        components["database"] = {"status": "failed", "type": db_type, "error": str(e)}
 
     # 2. Database Tables Check
     try:
-        tables = ["transactions", "merchants", "customers", "risk_cases", "case_audit_events"]
-        missing = []
-        for t in tables:
-            res = db.execute(
-                text("SELECT name FROM sqlite_master WHERE type='table' AND name=:name"),
-                {"name": t},
-            ).fetchone()
-            if not res:
-                missing.append(t)
+        tables = ["transactions", "merchants", "customers", "risk_cases", "case_audit_events", "users"]
+        existing_tables = set(inspect(engine).get_table_names())
+        missing = [t for t in tables if t not in existing_tables]
         if missing:
             overall_status = "degraded"
             components["tables"] = {"status": "missing", "missing_tables": missing}

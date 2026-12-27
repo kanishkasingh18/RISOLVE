@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   risolve:
     build:
@@ -9,9 +7,10 @@ services:
       - "8000:8000"
     environment:
       - RISOLVE_ENV=production
-      - RISOLVE_AUTH_MODE=demo
-      - RISOLVE_AUTH_SECRET=risolve-production-secret-key-64-bytes-entropy-2026-key
-      - RISOLVE_ALLOWED_ORIGINS=*
+      - RISOLVE_AUTH_MODE=${RISOLVE_AUTH_MODE:-production}
+      - RISOLVE_AUTH_SECRET=${RISOLVE_AUTH_SECRET:?Set RISOLVE_AUTH_SECRET (minimum 32 characters)}
+      - RISOLVE_ALLOWED_ORIGINS=${RISOLVE_ALLOWED_ORIGINS:-http://localhost:8000,http://localhost:5173}
+      - DATABASE_URL=sqlite:////app/risolve.db
       - LOG_LEVEL=INFO
-      - AI_PROVIDER=mock
+      - AI_PROVIDER=${AI_PROVIDER:-mock}
     restart: unless-stopped

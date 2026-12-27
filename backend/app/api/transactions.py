@@ -1,32 +1,71 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from app.database.session import SessionLocal
+from sqlalchemy import or_
+from app.database.session import get_db
 from app.models.transaction import Transaction
 from app.models.risk_case import RiskCase
 from app.services.risk_scoring import risk_scoring_service
-from app.services.investigation import build_investigation_case
 from app.services.case_intelligence import build_case_intelligence
 from app.auth.dependencies import get_current_user
 from app.models.user import User
 
 router = APIRouter()
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+@router.get("/overview-metrics")
+def get_overview_metrics(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    total_transactions = db.query(Transaction).count()
+    elevated_risk_count = db.query(Transaction).filter(
+        or_(
+            Transaction.risk_label == 1,
+            Transaction.amount_anomaly_score > 0.5,
+            Transaction.velocity_anomaly_score > 0.5,
+            Transaction.device_risk_indicator > 0.5,
+        )
+    ).count()
+    simulated_count = db.query(Transaction).filter(
+        or_(
+            Transaction.transaction_id.like("SIM-TX-%"),
+            Transaction.scenario_type == "SIMULATION",
+        )
+    ).count()
+    target_txs = db.query(Transaction).filter(
+        or_(
+            Transaction.transaction_id.like("DEMO-%"),
+            Transaction.transaction_id.like("SIM-TX-%"),
+        )
+    ).all()
+    conflicting_count = 0
+    for tx in target_txs:
+        try:
+            intel = build_case_intelligence(db, tx.transaction_id)
+            if intel and intel.conflicting_evidence:
+                conflicting_count += 1
+        except Exception:
+            pass
+    return {
+        "total_transactions": total_transactions,
+        "elevated_risk_count": elevated_risk_count,
+        "conflicting_count": conflicting_count,
+        "simulated_count": simulated_count,
+    }
 
-@router.get("/")
+@router.get("")
+@router.get("/", include_in_schema=False)
 def get_transactions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     limit: int = 50
 ):
     demo_txs = db.query(Transaction).filter(Transaction.transaction_id.like("DEMO-%")).all()
-    other_txs = db.query(Transaction).filter(~Transaction.transaction_id.like("DEMO-%")).order_by(Transaction.timestamp.desc()).limit(limit).all()
-    all_txs = demo_txs + other_txs
+    sim_txs = db.query(Transaction).filter(Transaction.transaction_id.like("SIM-TX-%")).order_by(Transaction.timestamp.desc()).limit(25).all()
+    other_txs = db.query(Transaction).filter(
+        ~Transaction.transaction_id.like("DEMO-%"),
+        ~Transaction.transaction_id.like("SIM-TX-%")
+    ).order_by(Transaction.timestamp.desc()).limit(limit).all()
+    all_txs = sim_txs + demo_txs + other_txs
     
     # Batch fetch cases for these transactions
     tx_ids = [tx.transaction_id for tx in all_txs]
@@ -71,5 +110,6 @@ def get_transactions(
             "conflicting_evidence": conflicting,
             "ai_recommendation": ai_recommendation,
             "human_decision": human_decision,
+            "is_simulated": tx.transaction_id.startswith("SIM-TX-") or tx.scenario_type == "SIMULATION",
         })
     return result

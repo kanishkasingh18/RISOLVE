@@ -90,7 +90,10 @@ async def rate_limiting_middleware(request: Request, call_next):
         key = f"{client_ip}:{target_prefix}"
         
         timestamps = [t for t in request_records[key] if now - t < window_sec]
-        request_records[key] = timestamps
+        if timestamps:
+            request_records[key] = timestamps
+        else:
+            request_records.pop(key, None)
         
         if len(timestamps) >= max_reqs:
             req_id = getattr(request.state, "request_id", None)

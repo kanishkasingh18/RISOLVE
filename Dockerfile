@@ -26,7 +26,8 @@ EXPOSE 8000
 
 ENV PYTHONPATH=/app/backend
 ENV RISOLVE_ENV=production
-ENV RISOLVE_AUTH_MODE=demo
+ENV RISOLVE_AUTH_MODE=production
+ENV DATABASE_URL=sqlite:////app/risolve.db
 ENV LOG_LEVEL=INFO
 
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

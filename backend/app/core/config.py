@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     # AI Provider Settings
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock")  # mock, gemini
-    LLM_API_KEY: str = os.getenv("LLM_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+    LLM_API_KEY: str = os.getenv("LLM_API_KEY", os.getenv("GEMINI_API_KEY", os.getenv("AI_API_KEY", "")))
     LLM_MODEL: str = os.getenv("LLM_MODEL", "gemini-2.5-flash")
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -36,6 +36,8 @@ class Settings(BaseSettings):
                 raise ValueError("CONFIG ERROR: RISOLVE_ENV='production' cannot run with RISOLVE_AUTH_MODE='demo'. Set RISOLVE_AUTH_MODE='production'.")
             if self.RISOLVE_AUTH_SECRET == "risolve-dev-secret-key-change-in-production-2026" or len(self.RISOLVE_AUTH_SECRET) < 32:
                 raise ValueError("CONFIG ERROR: Insecure or default RISOLVE_AUTH_SECRET in production environment. A high-entropy secret (>= 32 chars) is required.")
+            if self.RISOLVE_ALLOWED_ORIGINS.strip() == "*":
+                raise ValueError("CONFIG ERROR: RISOLVE_ALLOWED_ORIGINS='*' is not allowed in production when credentials are enabled.")
 
 settings = Settings()
 settings.validate_configuration()

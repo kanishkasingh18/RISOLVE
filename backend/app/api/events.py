@@ -2,18 +2,53 @@ import asyncio
 import json
 import logging
 from typing import Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException, status
 from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 
 from app.events.bus import event_bus
 from app.events.schemas import EventEnvelope, EventType, EventSeverity
-from app.auth.dependencies import get_current_user
+from app.auth.security import decode_access_token
+from app.auth.service import get_user_by_username
+from app.database.session import get_db
 from app.models.user import User
 
 logger = logging.getLogger("risolve.api.events")
 
 router = APIRouter(tags=["realtime-events"])
+_sse_bearer = HTTPBearer(auto_error=False)
+
+
+async def get_sse_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_sse_bearer),
+    token_query: str | None = Query(None, alias="token"),
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticate SSE clients via Bearer header or ?token= (required by browser EventSource)."""
+    token = credentials.credentials if (credentials and credentials.credentials) else token_query
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": "UNAUTHORIZED", "message": "Authentication required. Token missing."},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    payload = decode_access_token(token)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": "UNAUTHORIZED", "message": "Invalid or expired access token."},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user = get_user_by_username(db, payload["sub"])
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": "UNAUTHORIZED", "message": "User not found or inactive."},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
 
 
 @router.get("/stream")
@@ -24,7 +59,7 @@ async def stream_events(
     severity: Optional[str] = Query(
         None, description="Optional severity filter (INFO, WARNING, HIGH, CRITICAL)"
     ),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_sse_user),
 ):
     """
     GET /api/events/stream

@@ -18,17 +18,12 @@ ROLE_HIERARCHY = {
 async def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
-    token_query: str | None = Query(None, alias="token"),
     db: Session = Depends(get_db)
 ) -> User:
     """
-    Extract and validate JWT token from Bearer header or token query parameter (used for EventSource SSE).
+    Extract and validate JWT token from Bearer Authorization header.
     """
-    token = None
-    if credentials and credentials.credentials:
-        token = credentials.credentials
-    elif token_query:
-        token = token_query
+    token = credentials.credentials if (credentials and credentials.credentials) else None
 
     if not token:
         raise HTTPException(

@@ -397,6 +397,11 @@ def calculate_risk_ops_analytics(db: Session) -> RiskOpsAnalyticsResponse:
         "INSUFFICIENT_EVIDENCE": insufficient_evidence_count,
     }
 
+    override_reasons_dist: Dict[str, int] = {}
+    for c in reviewed_cases_list:
+        if c.ai_human_agreement is False and c.override_reason:
+            override_reasons_dist[c.override_reason] = override_reasons_dist.get(c.override_reason, 0) + 1
+
     return RiskOpsAnalyticsResponse(
         total_cases=total_cases,
         pending_reviews=pending_count,
@@ -409,6 +414,7 @@ def calculate_risk_ops_analytics(db: Session) -> RiskOpsAnalyticsResponse:
         average_review_time_seconds=avg_time,
         priority_distribution=priority_dist,
         outcome_distribution=outcome_dist,
+        override_reasons=override_reasons_dist,
         potential_false_positives_count=len(potential_fp),
         potential_false_positives=potential_fp,
         potential_missed_risk_count=len(potential_mr),

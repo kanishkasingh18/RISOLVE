@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.schemas.copilot import CopilotRequest, CopilotResponse
 from app.services.copilot import answer_copilot_question
+from app.core.logging import logger
 
 from app.auth.dependencies import get_current_user
 from app.models.user import User
@@ -28,4 +29,5 @@ def ask_copilot(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Copilot processing failed: {str(e)}")
+        logger.error(f"Copilot processing failed for {transaction_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Copilot processing failed. Please verify AI provider configuration.")

@@ -8,12 +8,14 @@ from app.core.config import settings
 # Sensitive key redaction patterns
 REDACT_KEYS = {"password", "password_hash", "access_token", "token", "authorization", "secret", "api_key", "llm_api_key"}
 REDACT_PATTERN = re.compile(r'("(?:password|password_hash|access_token|token|authorization|secret|api_key)"\s*:\s*")([^"]+)(")', re.IGNORECASE)
+QUERY_TOKEN_PATTERN = re.compile(r'([?&](?:token|access_token|api_key)=)([^&\s]+)', re.IGNORECASE)
 
 class SensitiveDataFilter(logging.Filter):
     """Redact sensitive fields from log messages and extras."""
     def filter(self, record):
         if isinstance(record.msg, str):
             record.msg = REDACT_PATTERN.sub(r'\1[REDACTED]\3', record.msg)
+            record.msg = QUERY_TOKEN_PATTERN.sub(r'\1[REDACTED]', record.msg)
         return True
 
 class StructuredJsonFormatter(logging.Formatter):

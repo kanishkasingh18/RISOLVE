@@ -12,3 +12,4 @@ joblib
 pyjwt==2.13.0
 passlib==1.7.4
 bcrypt==5.0.0
+google-genai

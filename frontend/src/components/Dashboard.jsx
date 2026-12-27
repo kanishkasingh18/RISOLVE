@@ -1,87 +1,171 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { fetchTransactions, fetchHealthStatus, fetchReadinessStatus } from '../api/api';
+import {
+  fetchTransactions,
+  fetchOverviewMetrics,
+  fetchHealthStatus,
+  fetchReadinessStatus,
+} from '../api/api';
 import { UserRole, hasRole } from '../api/auth';
-import OverviewMetrics from './OverviewMetrics';
+import OverviewDashboard from './OverviewDashboard';
 import TransactionList from './TransactionList';
 import InvestigationPanel from './InvestigationPanel';
-import RiskOpsConsole from './RiskOpsConsole';
 import RiskIntelligenceConsole from './RiskIntelligenceConsole';
-import DemoCaseCenter from './DemoCaseCenter';
+import CopilotConsole from './CopilotConsole';
+import AuditTrailConsole from './AuditTrailConsole';
+import SettingsConsole from './SettingsConsole';
 import LiveActivityCenter from './LiveActivityCenter';
 import LiveNotificationToast from './LiveNotificationToast';
-import DemoSimulationControl from './DemoSimulationControl';
-import { useRealtime } from '../realtime/RealtimeContext';
+import { useRealtime } from '../realtime/useRealtime';
 import { CONNECTION_STATES } from '../realtime/eventTypes';
-import { 
-  ShieldCheck, 
-  BarChart3, 
-  LayoutDashboard, 
-  TrendingUp, 
-  Sparkles, 
-  ChevronRight,
-  Database,
-  RefreshCw,
-  AlertCircle,
-  User as UserIcon,
+import {
+  Home,
+  Search,
+  BarChart2,
+  Sparkles,
+  History,
+  Settings,
+  ShieldCheck,
   LogOut,
+  Menu,
+  X,
   Lock,
-  Activity,
-  CheckCircle2,
-  Server,
-  X
+  AlertCircle,
 } from 'lucide-react';
 
+function Sidebar({
+  navItems,
+  activeTab,
+  readinessData,
+  isSystemReady,
+  onNavigate,
+  onCloseMobile,
+}) {
+  return (
+    <div className="flex flex-col h-full justify-between p-4 bg-[#0A3B2C] text-white">
+      <div className="space-y-6">
+        {/* Brand */}
+        <div className="flex items-center justify-between px-2 pt-1">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-emerald-400/20 border border-emerald-300/30 flex items-center justify-center font-black text-emerald-300">
+              R
+            </div>
+            <span className="text-lg font-extrabold tracking-tight">RISOLVE</span>
+          </div>
+          <button
+            onClick={onCloseMobile}
+            className="lg:hidden p-1 text-emerald-200 hover:text-white"
+            aria-label="Close navigation menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Nav Items */}
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                id={`nav-${item.id}`}
+                onClick={() => {
+                  if (!item.locked) onNavigate(item.id);
+                }}
+                title={item.locked ? 'Requires Risk Manager role or higher' : item.label}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  isActive
+                    ? 'bg-gradient-to-r from-[#16805E] to-[#126B4E] text-white shadow-sm'
+                    : item.locked
+                    ? 'text-emerald-200/40 cursor-not-allowed'
+                    : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </span>
+                {item.locked && <Lock className="w-3.5 h-3.5 opacity-60" />}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom System Readiness Card */}
+      <button
+        type="button"
+        onClick={() => onNavigate('settings')}
+        className="w-full text-left p-3.5 rounded-2xl bg-[#0F4C3A] hover:bg-[#135A45] border border-emerald-400/20 transition space-y-1.5 cursor-pointer"
+      >
+        <div className="flex items-center gap-2 text-emerald-300">
+          <ShieldCheck className="w-4 h-4" />
+          <span className="text-xs font-bold">
+            System: {(readinessData?.status || 'UNKNOWN').toUpperCase()}
+          </span>
+        </div>
+        <p className="text-[11px] text-emerald-100/75 leading-snug">
+          {isSystemReady
+            ? 'All risk engines and event streams are operational.'
+            : 'Click to inspect component readiness.'}
+        </p>
+      </button>
+    </div>
+  );
+}
+
 export default function Dashboard({ currentUser, onLogout }) {
-  const [activeTab, setActiveTab] = useState('workbench'); // 'workbench' | 'risk-ops' | 'risk-intel' | 'demo-center'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'workbench' | 'risk-intel' | 'copilot' | 'audit' | 'settings'
   const [transactions, setTransactions] = useState([]);
   const [selectedTxId, setSelectedTxId] = useState(null);
+  const [workbenchDetailOpen, setWorkbenchDetailOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [workbenchSearch, setWorkbenchSearch] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activityDrawerOpen, setActivityDrawerOpen] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Realtime context
   const { connectionState, lastEvent } = useRealtime();
 
-  // System Health & Readiness state
   const [healthStatus, setHealthStatus] = useState(null);
   const [readinessData, setReadinessData] = useState(null);
-  const [showStatusModal, setShowStatusModal] = useState(false);
-  const [lastSyncTime, setLastSyncTime] = useState(null);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [overviewMetrics, setOverviewMetrics] = useState(null);
 
   const loadTransactions = useCallback(async (isBackground = false) => {
     if (!isBackground) setLoading(true);
-    setIsSyncing(true);
     try {
-      const [data, health, ready] = await Promise.all([
+      const [data, metrics, health, ready] = await Promise.all([
         fetchTransactions(),
+        fetchOverviewMetrics().catch(() => null),
         fetchHealthStatus().catch(() => null),
-        fetchReadinessStatus().catch((err) => err?.response || null)
+        fetchReadinessStatus().catch((err) => err?.response || null),
       ]);
       setTransactions(data);
+      if (metrics) setOverviewMetrics(metrics);
       if (health) setHealthStatus(health);
       if (ready) setReadinessData(ready);
-      setLastSyncTime(new Date());
       setError(null);
-      
-      // Auto-select hero or first transaction on initial load
-      if (!isBackground && data && data.length > 0 && !selectedTxId) {
-        const hero = data.find(t => t.transaction_id === 'DEMO-RS-004');
-        setSelectedTxId(hero ? hero.transaction_id : data[0].transaction_id);
+
+      if (!isBackground && data && data.length > 0) {
+        setSelectedTxId((prev) => {
+          if (prev) return prev;
+          const hero = data.find((t) => t.transaction_id === 'DEMO-RS-004');
+          return hero ? hero.transaction_id : data[0].transaction_id;
+        });
       }
     } catch (err) {
       if (!isBackground) setError(err.message);
     } finally {
       if (!isBackground) setLoading(false);
-      setIsSyncing(false);
     }
-  }, [selectedTxId]);
+  }, []);
 
-  // Initial load
   useEffect(() => {
     loadTransactions(false);
   }, [loadTransactions]);
 
-  // Real-time Event-driven refresh
   useEffect(() => {
     if (!lastEvent) return;
     const refreshTypes = [
@@ -96,396 +180,249 @@ export default function Dashboard({ currentUser, onLogout }) {
     }
   }, [lastEvent, loadTransactions]);
 
-  // Fallback 15-second polling only if connection is DEGRADED
   useEffect(() => {
     if (connectionState !== CONNECTION_STATES.DEGRADED) return;
     const interval = setInterval(() => {
-      if (!document.hidden) {
-        loadTransactions(true);
-      }
+      if (!document.hidden) loadTransactions(true);
     }, 15000);
     return () => clearInterval(interval);
   }, [connectionState, loadTransactions]);
 
-  const handleSelectDemoCase = (txId) => {
+  const handleOpenTransaction = (txId) => {
     setSelectedTxId(txId);
+    setWorkbenchDetailOpen(true);
     setActiveTab('workbench');
+    setMobileMenuOpen(false);
   };
 
-  const formattedSyncTime = lastSyncTime 
-    ? lastSyncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    : 'Syncing...';
+  const handleNavigate = (tab) => {
+    setActiveTab(tab);
+    if (tab === 'workbench') {
+      setWorkbenchDetailOpen(false);
+    }
+    setMobileMenuOpen(false);
+  };
 
-  const getConnectionBadge = () => {
-    switch (connectionState) {
-      case CONNECTION_STATES.CONNECTED:
-        return { label: 'LIVE', dot: 'bg-emerald-400 animate-pulse', text: 'text-emerald-400' };
-      case CONNECTION_STATES.CONNECTING:
-      case CONNECTION_STATES.RECONNECTING:
-        return { label: 'RECONNECTING', dot: 'bg-amber-400 animate-ping', text: 'text-amber-400' };
-      case CONNECTION_STATES.DEGRADED:
-        return { label: 'DEGRADED', dot: 'bg-yellow-500', text: 'text-yellow-400' };
-      default:
-        return { label: 'OFFLINE', dot: 'bg-rose-500', text: 'text-rose-400' };
+  const handleGlobalSearchSubmit = (e) => {
+    e.preventDefault();
+    const q = globalSearch.trim().toLowerCase();
+    if (!q) return;
+    const match = transactions.find(
+      (t) =>
+        (t.transaction_id || '').toLowerCase().includes(q) ||
+        (t.customer_id || '').toLowerCase().includes(q) ||
+        (t.merchant_id || '').toLowerCase().includes(q)
+    );
+    if (match) {
+      handleOpenTransaction(match.transaction_id);
+      setGlobalSearch('');
+      setWorkbenchSearch('');
+    } else {
+      setWorkbenchSearch(globalSearch.trim());
+      setActiveTab('workbench');
+      setWorkbenchDetailOpen(false);
     }
   };
 
-  const connBadge = getConnectionBadge();
   const canAccessManagerTabs = hasRole(currentUser?.role, UserRole.RISK_MANAGER);
+  const isSystemReady = (readinessData?.status || '').toLowerCase() === 'ready';
 
-  const getRoleBadgeStyle = (role) => {
-    switch (role) {
-      case UserRole.RISK_ADMIN:
-        return 'bg-purple-950/80 text-purple-300 border-purple-800/80';
-      case UserRole.RISK_MANAGER:
-        return 'bg-blue-950/80 text-blue-300 border-blue-800/80';
-      case UserRole.RISK_ANALYST:
-        return 'bg-emerald-950/80 text-emerald-300 border-emerald-800/80';
-      default:
-        return 'bg-slate-800 text-slate-300 border-slate-700';
-    }
+  const initials = (currentUser?.display_name || currentUser?.username || 'RS')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const navItems = [
+    { id: 'overview', label: 'Overview', icon: Home, locked: false },
+    { id: 'workbench', label: 'Investigation Workbench', icon: Search, locked: false },
+    { id: 'risk-intel', label: 'Risk Intelligence', icon: BarChart2, locked: !canAccessManagerTabs },
+    { id: 'copilot', label: 'RISOLVE Copilot', icon: Sparkles, locked: false },
+    { id: 'audit', label: 'Audit Trail', icon: History, locked: false },
+    { id: 'settings', label: 'Settings', icon: Settings, locked: false },
+  ];
+
+  const getConnPill = () => {
+    if (connectionState === CONNECTION_STATES.CONNECTED)
+      return { label: 'LIVE', dot: 'bg-emerald-500 animate-pulse', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' };
+    if (connectionState === CONNECTION_STATES.CONNECTING || connectionState === CONNECTION_STATES.RECONNECTING)
+      return { label: 'SYNCING', dot: 'bg-amber-500', cls: 'text-amber-700 bg-amber-50 border-amber-200' };
+    return { label: 'DEGRADED', dot: 'bg-rose-500', cls: 'text-rose-700 bg-rose-50 border-rose-200' };
   };
+  const connPill = getConnPill();
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F4F8F6] text-[#0F2922] flex font-sans">
       <LiveNotificationToast />
 
-      {/* Top Application Header */}
-      <header className="bg-slate-900/90 border-b border-slate-800/80 px-5 py-3 sticky top-0 z-30 backdrop-blur-md flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-gradient-to-tr from-indigo-600 to-indigo-500 rounded-xl text-white shadow-lg shadow-indigo-500/20">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-black tracking-tight text-white font-mono">RISOLVE</h1>
-                <span className="text-xs px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
-                  Risk Operations Platform
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 font-medium">
-                AI-Powered Risk Investigation &amp; Resolution
-              </p>
-            </div>
-          </div>
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+        <Sidebar
+          navItems={navItems}
+          activeTab={activeTab}
+          readinessData={readinessData}
+          isSystemReady={isSystemReady}
+          onNavigate={handleNavigate}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+      </aside>
 
-          {/* Visual Process Pipeline Bar */}
-          <div className="hidden xl:flex items-center gap-1.5 ml-4 pl-4 border-l border-slate-800 text-[10px] font-mono font-bold tracking-wider text-slate-400">
-            <span className="text-amber-400">DETECT</span>
-            <ChevronRight className="w-3 h-3 text-slate-600" />
-            <span className="text-indigo-400">INVESTIGATE</span>
-            <ChevronRight className="w-3 h-3 text-slate-600" />
-            <span className="text-purple-400">EXPLAIN</span>
-            <ChevronRight className="w-3 h-3 text-slate-600" />
-            <span className="text-blue-400">RESOLVE</span>
-            <ChevronRight className="w-3 h-3 text-slate-600" />
-            <span className="text-emerald-400">REVIEW</span>
-          </div>
-        </div>
-
-        {/* Live Activity Center Ticker */}
-        <LiveActivityCenter />
-
-        {/* View Switcher Controls */}
-        <div className="flex items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800/80 shadow-inner">
-          <button
-            id="nav-workbench"
-            onClick={() => setActiveTab('workbench')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'workbench' 
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' 
-                : 'text-slate-400 hover:text-white hover:bg-slate-900'
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            Investigation Workbench
-          </button>
-
-          <button
-            id="nav-risk-ops"
-            onClick={() => {
-              if (canAccessManagerTabs) setActiveTab('risk-ops');
-            }}
-            title={!canAccessManagerTabs ? 'Requires Risk Manager role or higher' : ''}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'risk-ops' 
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' 
-                : canAccessManagerTabs
-                ? 'text-slate-400 hover:text-white hover:bg-slate-900'
-                : 'text-slate-600 cursor-not-allowed opacity-50'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            Risk Operations
-            {!canAccessManagerTabs && <Lock className="w-3 h-3 ml-0.5 text-slate-500" />}
-          </button>
-
-          <button
-            id="nav-risk-intel"
-            onClick={() => {
-              if (canAccessManagerTabs) setActiveTab('risk-intel');
-            }}
-            title={!canAccessManagerTabs ? 'Requires Risk Manager role or higher' : ''}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'risk-intel' 
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' 
-                : canAccessManagerTabs
-                ? 'text-slate-400 hover:text-white hover:bg-slate-900'
-                : 'text-slate-600 cursor-not-allowed opacity-50'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            Risk Intelligence
-            {!canAccessManagerTabs && <Lock className="w-3 h-3 ml-0.5 text-slate-500" />}
-          </button>
-
-          <button
-            id="nav-demo-center"
-            onClick={() => setActiveTab('demo-center')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'demo-center' 
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' 
-                : 'text-amber-400/80 hover:text-amber-300 hover:bg-amber-500/10'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            Demo Case Center
-          </button>
-        </div>
-
-        {/* User Identity, System Status & Logout Bar */}
-        <div className="flex items-center gap-3">
-          {/* Operational System Status Pill */}
-          <button
-            onClick={() => setShowStatusModal(true)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-slate-950/80 hover:bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl text-xs transition cursor-pointer"
-            title="Click to view system readiness breakdown"
-          >
-            <Activity className="w-3.5 h-3.5 text-indigo-400" />
-            <div className="flex items-center gap-1.5 font-mono text-[11px]">
-              <span className="text-slate-400">SYSTEM:</span>
-              <span className={`font-bold ${
-                (readinessData?.status || 'READY') === 'READY'
-                  ? 'text-emerald-400'
-                  : (readinessData?.status === 'DEGRADED')
-                  ? 'text-amber-400'
-                  : 'text-rose-400'
-              }`}>
-                {readinessData?.status || 'READY'}
-              </span>
-            </div>
-          </button>
-
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-950/80 border border-slate-800 rounded-xl text-xs">
-            <UserIcon className="w-3.5 h-3.5 text-slate-400" />
-            <div className="flex flex-col">
-              <span className="font-bold text-slate-200 leading-tight">{currentUser?.display_name || 'Demo Reviewer'}</span>
-              <span className="text-[10px] font-mono text-slate-500">@{currentUser?.username || 'user'}</span>
-            </div>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ml-1 ${getRoleBadgeStyle(currentUser?.role)}`}>
-              {currentUser?.role?.replace('_', ' ') || 'READ ONLY'}
-            </span>
-          </div>
-
-          <button
-            onClick={onLogout}
-            title="Sign Out"
-            className="p-2 bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
-
-      </header>
-
-      {/* Sub-Header Context bar */}
-      <div className="bg-slate-900/40 border-b border-slate-800/40 px-5 py-2 flex items-center justify-between text-xs text-slate-400">
-        <div className="flex items-center gap-2">
-          {activeTab === 'workbench' && (
-            <span className="font-medium text-slate-300">
-              Investigate elevated-risk transactions using behavioral evidence, contextual trust signals and AI-assisted reasoning.
-            </span>
-          )}
-          {activeTab === 'risk-ops' && (
-            <span className="font-medium text-slate-300">
-              Operational dashboard tracking reviewer performance, AI recommendation agreement, and human decision overrides.
-            </span>
-          )}
-          {activeTab === 'risk-intel' && (
-            <span className="font-medium text-slate-300">
-              Strategic risk analytics monitoring merchant clusters, behavioral shift velocity, and emerging threat patterns.
-            </span>
-          )}
-          {activeTab === 'demo-center' && (
-            <span className="font-medium text-amber-300/90">
-              Explore 5 curated risk scenarios showcasing complex evidence conflicts and AI reasoning.
-            </span>
-          )}
-        </div>
-
-        {/* System & SSE Real-time Status Indicator */}
-        <div className="hidden md:flex items-center gap-2 px-3 py-0.5 bg-slate-950/60 border border-slate-800/60 rounded-lg text-[11px] font-mono text-slate-400">
-          <span className={`w-2 h-2 rounded-full ${connBadge.dot}`}></span>
-          <span className={`font-bold ${connBadge.text}`}>{connBadge.label}</span>
-          <span className="text-slate-600">|</span>
-          <Database className="w-3 h-3 text-slate-500" />
-          <span>SQLite</span>
-          <span className="text-slate-600">|</span>
-          <span className="text-indigo-400">AI: {healthStatus?.ai_provider || 'Mock'}</span>
-          <span className="text-slate-600">|</span>
-          <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin text-indigo-400' : 'text-slate-600'}`} />
-          <span className="text-[10px] text-slate-500">{formattedSyncTime}</span>
-        </div>
-      </div>
-
-      {/* Main Container Area */}
-      <main className="flex-1 flex overflow-hidden">
-        {activeTab === 'demo-center' ? (
-          <div className="flex-1 p-6 space-y-6 overflow-y-auto">
-            <DemoSimulationControl currentUser={currentUser} />
-            <DemoCaseCenter onSelectDemoCase={handleSelectDemoCase} />
-          </div>
-        ) : activeTab === 'risk-intel' ? (
-          <RiskIntelligenceConsole currentUser={currentUser} />
-        ) : activeTab === 'risk-ops' ? (
-          <RiskOpsConsole currentUser={currentUser} />
-        ) : (
-          <>
-            {/* Left Sidebar / Transaction Queue */}
-            <div className={`w-full lg:w-96 flex flex-col border-r border-slate-800/80 bg-slate-900/60 ${selectedTxId ? 'hidden lg:flex' : 'flex'}`}>
-              <div className="p-3.5 border-b border-slate-800/80 bg-slate-900/80 space-y-3">
-                <OverviewMetrics transactions={transactions} />
-              </div>
-              <div className="flex-1 overflow-hidden">
-                {loading ? (
-                  <div className="p-8 text-center text-slate-400 flex flex-col items-center justify-center h-48 gap-3">
-                    <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-                    <span className="text-xs font-mono">Loading transaction queue...</span>
-                  </div>
-                ) : error ? (
-                  <div className="p-6 text-center text-rose-400 text-xs bg-rose-500/10 border border-rose-500/20 m-4 rounded-xl flex flex-col items-center gap-2">
-                    <AlertCircle className="w-6 h-6 text-rose-400" />
-                    <p className="font-bold">Backend Connection Error</p>
-                    <p className="opacity-80">{error}</p>
-                    <button
-                      onClick={() => loadTransactions(false)}
-                      className="mt-2 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-bold cursor-pointer"
-                    >
-                      Retry Connection
-                    </button>
-                  </div>
-                ) : (
-                  <TransactionList 
-                    transactions={transactions} 
-                    selectedTxId={selectedTxId}
-                    onSelect={(id) => setSelectedTxId(id)} 
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* Right Main Investigation Workspace */}
-            <div className={`flex-1 bg-slate-950 overflow-y-auto ${!selectedTxId ? 'hidden lg:flex' : 'flex'}`}>
-              {selectedTxId ? (
-                <InvestigationPanel 
-                  transactionId={selectedTxId} 
-                  currentUser={currentUser}
-                  onClose={() => setSelectedTxId(null)} 
-                />
-              ) : (
-                <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-8">
-                  <div className="p-5 bg-slate-900 border border-slate-800 rounded-2xl mb-4 text-slate-500">
-                    <ShieldCheck className="w-12 h-12 stroke-[1.5]" />
-                  </div>
-                  <p className="text-base font-bold text-slate-200">Select a transaction to begin investigation</p>
-                  <p className="text-xs mt-2 max-w-md text-center text-slate-400 leading-relaxed">
-                    RISOLVE separates raw ML detection from context investigation. Review the evidence carefully before taking human decision action.
-                  </p>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </main>
-
-      {/* System Status Readiness Modal */}
-      {showStatusModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-indigo-400">
-                  <Server className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white font-mono uppercase">System Operational Readiness</h3>
-                  <p className="text-[11px] text-slate-400">Component Health Breakdown</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowStatusModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-xs font-mono">
-              <div className="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-800/80 rounded-xl">
-                <span className="text-slate-400">API Status</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> HEALTHY
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-800/80 rounded-xl">
-                <span className="text-slate-400">Database Engine</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> SQLite Persistent
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-800/80 rounded-xl">
-                <span className="text-slate-400">ML Scoring Engine</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> RandomForest (AUC 0.992)
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-800/80 rounded-xl">
-                <span className="text-slate-400">AI Provider</span>
-                <span className="text-indigo-400 font-bold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> {readinessData?.components?.ai_provider?.provider_type || 'Mock / Gemini'}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-800/80 rounded-xl">
-                <span className="text-slate-400">Realtime Event Bus</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> SSE Stream Active
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-800/80 rounded-xl">
-                <span className="text-slate-400">Auth Mode / Environment</span>
-                <span className="text-amber-400 font-bold">
-                  {readinessData?.auth_mode?.toUpperCase() || 'DEMO'} / {readinessData?.environment?.toUpperCase() || 'DEVELOPMENT'}
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-2 text-right">
-              <button
-                onClick={() => setShowStatusModal(false)}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold font-mono transition cursor-pointer"
-              >
-                Close Status Window
-              </button>
-            </div>
+      {/* Mobile / Tablet Slide-over Sidebar */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="fixed inset-0 bg-[#0F2922]/40 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
+          <div className="relative w-64 max-w-[80vw] h-full z-10">
+            <Sidebar
+              navItems={navItems}
+              activeTab={activeTab}
+              readinessData={readinessData}
+              isSystemReady={isSystemReady}
+              onNavigate={handleNavigate}
+              onCloseMobile={() => setMobileMenuOpen(false)}
+            />
           </div>
         </div>
       )}
+
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top White Header */}
+        <header className="bg-white border-b border-[#E2ECE7] px-4 sm:px-6 py-3 sticky top-0 z-30 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 flex-1 max-w-md">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-xl bg-[#F4F8F6] border border-[#E2ECE7] text-[#0F2922]"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <form onSubmit={handleGlobalSearchSubmit} className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-[#5A7168]" />
+              <input
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Search transactions, IDs..."
+                className="w-full pl-9 pr-3 py-2 bg-[#F4F8F6] border border-[#E2ECE7] rounded-xl text-xs text-[#0F2922] placeholder-[#8CA39A] focus:outline-none focus:border-[#0D5C43]"
+              />
+            </form>
+          </div>
+
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            {/* Live SSE Pill */}
+            <div className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${connPill.cls}`}>
+              <span className={`w-2 h-2 rounded-full ${connPill.dot}`} />
+              <span>{connPill.label}</span>
+            </div>
+
+            {/* Notification Bell / Activity Drawer */}
+            <LiveActivityCenter isOpen={activityDrawerOpen} onOpenChange={setActivityDrawerOpen} />
+
+            {/* User Profile */}
+            <div className="flex items-center gap-2.5 pl-2 border-l border-[#E2ECE7]">
+              <div className="w-8 h-8 rounded-full bg-[#0D5C43] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                {initials}
+              </div>
+              <div className="hidden md:flex flex-col leading-tight">
+                <span className="text-xs font-bold text-[#0F2922]">{currentUser?.display_name || 'Operator'}</span>
+                <span className="text-[10px] text-[#5A7168]">{currentUser?.role?.replace(/_/g, ' ')}</span>
+              </div>
+              <button
+                onClick={onLogout}
+                title="Sign Out"
+                aria-label="Sign Out"
+                className="p-2 rounded-xl bg-[#F4F8F6] hover:bg-rose-50 border border-[#E2ECE7] hover:border-rose-200 text-[#5A7168] hover:text-rose-600 transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-7xl w-full mx-auto">
+          {loading && transactions.length === 0 ? (
+            <div className="bg-white border border-[#E2ECE7] rounded-2xl p-12 flex flex-col items-center justify-center text-[#5A7168]">
+              <div className="w-7 h-7 border-2 border-[#0D5C43] border-t-transparent rounded-full animate-spin mb-3" />
+              <span className="text-xs font-medium">Loading RISOLVE workspace...</span>
+            </div>
+          ) : error && transactions.length === 0 ? (
+            <div className="bg-white border border-rose-200 rounded-2xl p-8 text-center space-y-3">
+              <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
+              <p className="text-sm font-bold text-[#0F2922]">Backend Connection Error</p>
+              <p className="text-xs text-[#5A7168]">{error}</p>
+              <button
+                onClick={() => loadTransactions(false)}
+                className="px-4 py-2 bg-[#0D5C43] text-white rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          ) : activeTab === 'overview' ? (
+            <OverviewDashboard
+              currentUser={currentUser}
+              transactions={transactions}
+              overviewMetrics={overviewMetrics}
+              onOpenTransaction={handleOpenTransaction}
+              onNavigate={handleNavigate}
+              onOpenActivityDrawer={() => setActivityDrawerOpen(true)}
+            />
+          ) : activeTab === 'workbench' ? (
+            workbenchDetailOpen && selectedTxId ? (
+              <InvestigationPanel
+                transactionId={selectedTxId}
+                currentUser={currentUser}
+                onClose={() => setWorkbenchDetailOpen(false)}
+              />
+            ) : (
+              <TransactionList
+                transactions={transactions}
+                selectedTxId={selectedTxId}
+                externalSearch={workbenchSearch}
+                onSelect={(id) => {
+                  setSelectedTxId(id);
+                  setWorkbenchDetailOpen(true);
+                }}
+              />
+            )
+          ) : activeTab === 'risk-intel' ? (
+            canAccessManagerTabs ? (
+              <RiskIntelligenceConsole />
+            ) : (
+              <div className="bg-white border border-[#E2ECE7] rounded-2xl p-10 text-center space-y-2">
+                <Lock className="w-8 h-8 text-amber-600 mx-auto" />
+                <h2 className="text-base font-bold text-[#0F2922]">Manager Access Required</h2>
+                <p className="text-xs text-[#5A7168]">
+                  Portfolio Risk Intelligence and Risk Operations require the Risk Manager role or higher.
+                </p>
+              </div>
+            )
+          ) : activeTab === 'copilot' ? (
+            <CopilotConsole
+              transactions={transactions}
+              selectedTxId={selectedTxId}
+              onSelectTxId={setSelectedTxId}
+              onOpenInWorkbench={handleOpenTransaction}
+            />
+          ) : activeTab === 'audit' ? (
+            <AuditTrailConsole
+              transactions={transactions}
+              selectedTxId={selectedTxId}
+              onSelectTxId={setSelectedTxId}
+              onOpenInWorkbench={handleOpenTransaction}
+            />
+          ) : (
+            <SettingsConsole
+              currentUser={currentUser}
+              healthStatus={healthStatus}
+              readinessData={readinessData}
+              onSelectDemoCase={handleOpenTransaction}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

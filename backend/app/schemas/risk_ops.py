@@ -114,6 +114,7 @@ class RiskOpsAnalyticsResponse(BaseModel):
     average_review_time_seconds: Optional[float] = None
     priority_distribution: Dict[str, int]
     outcome_distribution: Dict[str, int]
+    override_reasons: Dict[str, int] = Field(default_factory=dict)
     potential_false_positives_count: int
     potential_false_positives: List[PotentialCaseDetail]
     potential_missed_risk_count: int

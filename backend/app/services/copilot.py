@@ -32,7 +32,7 @@ def build_copilot_context(db: Session, transaction_id: str) -> Dict[str, Any]:
     if case.status in ["REVIEW_READY", "REVIEWED"] or investigation:
         try:
             reasoning_res = reason_about_case(investigation)
-            resolution_res = build_resolution_plan(investigation, reasoning_res)
+            resolution_res = build_resolution_plan(db, transaction_id)
         except Exception:
             pass
 

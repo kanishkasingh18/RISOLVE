@@ -1,10 +1,17 @@
 import asyncio
+import json
 import random
+import uuid
 import logging
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from app.events.schemas import EventType, ActorType, EventSeverity
 from app.events.publisher import publish_event
+from app.database.session import SessionLocal
+from app.models.transaction import Transaction
+from app.models.merchant import Merchant
+from app.models.customer import Customer
+from app.services.risk_scoring import risk_scoring_service
 
 logger = logging.getLogger("risolve.demo_simulator")
 
@@ -133,71 +140,170 @@ class DemoSimulator:
                 await asyncio.sleep(self._interval_seconds)
                 if self._status != "RUNNING":
                     break
-
-                self._tx_counter += 1
-                sim_id = f"SIM-TX-{self._tx_counter}"
-                archetype = random.choice(DEMO_ARCHETYPES)
-                now_iso = datetime.now(timezone.utc).isoformat()
-
-                self._events_generated += 1
-                self._last_event_timestamp = now_iso
-
-                # Step 1: Broadcast TRANSACTION_RECEIVED
-                await publish_event(
-                    event_type=EventType.TRANSACTION_RECEIVED.value,
-                    transaction_id=sim_id,
-                    actor_type=ActorType.SYSTEM.value,
-                    severity=archetype["severity"],
-                    payload={
-                        "is_simulation": True,
-                        "archetype": archetype["archetype"],
-                        "description": archetype["description"],
-                        "amount": archetype["amount"],
-                        "currency": "INR",
-                        "merchant_name": archetype["merchant_name"],
-                        "payment_method": archetype["payment_method"],
-                        "simulated_at": now_iso,
-                    },
-                )
-
-                # Brief delay before risk scoring event
-                await asyncio.sleep(0.3)
-
-                # Step 2: Broadcast RISK_SCORE_GENERATED
-                await publish_event(
-                    event_type=EventType.RISK_SCORE_GENERATED.value,
-                    transaction_id=sim_id,
-                    actor_type=ActorType.AI.value,
-                    severity=archetype["severity"],
-                    payload={
-                        "is_simulation": True,
-                        "archetype": archetype["archetype"],
-                        "risk_probability": archetype["risk_probability"],
-                        "predicted_label": 1 if archetype["risk_probability"] >= 0.4 else 0,
-                        "threshold": 0.40,
-                    },
-                )
-
-                # If elevated or velocity risk, emit pattern / investigation events
-                if archetype["archetype"] in ["ELEVATED_RISK_TRANSACTION", "VELOCITY_ANOMALY_TRANSACTION"]:
-                    await asyncio.sleep(0.3)
-                    await publish_event(
-                        event_type=EventType.INVESTIGATION_STARTED.value,
-                        transaction_id=sim_id,
-                        actor_type=ActorType.SYSTEM.value,
-                        severity=EventSeverity.WARNING.value,
-                        payload={
-                            "is_simulation": True,
-                            "archetype": archetype["archetype"],
-                            "queue_status": "INVESTIGATING",
-                        },
-                    )
-
+                await self._emit_simulated_transaction()
         except asyncio.CancelledError:
             logger.info("[DemoSimulator] Loop task cancelled.")
         except Exception as exc:
             logger.error(f"[DemoSimulator] Error in simulation loop: {exc}")
             self._status = "STOPPED"
+
+    async def _emit_simulated_transaction(self):
+        """Persist one synthetic transaction and broadcast its real-time events."""
+        self._tx_counter += 1
+        sim_id = f"SIM-TX-{datetime.now(timezone.utc).strftime('%H%M%S')}-{uuid.uuid4().hex[:4].upper()}"
+        archetype = random.choice(DEMO_ARCHETYPES)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now_iso = now.isoformat()
+
+        risk_prob = archetype["risk_probability"]
+        predicted_label = 1 if risk_prob >= 0.4 else 0
+        try:
+            db = SessionLocal()
+            try:
+                merchant = db.query(Merchant).first()
+                if not merchant:
+                    merchant = Merchant(
+                        merchant_id="SIM-MERCH-001",
+                        name=archetype["merchant_name"],
+                        category="E-Commerce",
+                        city="Mumbai",
+                        state="MH",
+                        country="IN",
+                        business_size="MEDIUM",
+                        age_days=365,
+                    )
+                    db.add(merchant)
+                    db.flush()
+
+                customer = db.query(Customer).first()
+                if not customer:
+                    customer = Customer(
+                        customer_id="SIM-CUST-001",
+                        age_days=archetype["customer_tenure_days"],
+                        city="Mumbai",
+                        state="MH",
+                        country="IN",
+                        account_created_at=now,
+                    )
+                    db.add(customer)
+                    db.flush()
+
+                is_high_risk = archetype["archetype"] in ("ELEVATED_RISK_TRANSACTION", "VELOCITY_ANOMALY_TRANSACTION")
+                is_conflict = archetype["archetype"] == "CONFLICTING_EVIDENCE_TRANSACTION"
+                tx = Transaction(
+                    transaction_id=sim_id,
+                    merchant_id=merchant.merchant_id,
+                    customer_id=customer.customer_id,
+                    timestamp=now,
+                    amount=archetype["amount"],
+                    currency="INR",
+                    payment_method=archetype["payment_method"],
+                    payment_status="SUCCESS",
+                    device_id=f"DEV-SIM-{self._tx_counter}",
+                    device_age_days=1 if is_high_risk else 180,
+                    is_new_device=is_high_risk,
+                    is_new_payment_instrument=is_high_risk,
+                    ip_country="IN",
+                    customer_country="IN",
+                    merchant_country="IN",
+                    location_distance_km=600.0 if is_high_risk else 5.0,
+                    transaction_velocity_10m=7 if archetype["archetype"] == "VELOCITY_ANOMALY_TRANSACTION" else 1,
+                    transaction_velocity_1h=8 if is_high_risk else 1,
+                    customer_transaction_count=20 if is_conflict else 5,
+                    customer_success_count=20 if is_conflict else 4,
+                    customer_failed_count=0,
+                    customer_dispute_count=0,
+                    customer_average_amount=250.0,
+                    merchant_average_amount=500.0,
+                    amount_deviation_ratio=4.8 if (is_high_risk or is_conflict) else 1.0,
+                    customer_tenure_days=archetype["customer_tenure_days"],
+                    previous_success_rate=1.0 if is_conflict else 0.9,
+                    previous_transaction_count=20 if is_conflict else 5,
+                    previous_dispute_count=0,
+                    merchant_customer_relationship_days=120 if is_conflict else 10,
+                    historical_behavior_consistency=0.25 if is_high_risk else 0.9,
+                    known_device=not is_high_risk,
+                    known_payment_instrument=not is_high_risk,
+                    merchant_historical_risk_rate=0.05,
+                    historical_risk_rate=0.02,
+                    refund_history=0,
+                    chargeback_history=0,
+                    amount_anomaly_score=0.85 if (is_high_risk or is_conflict) else 0.1,
+                    velocity_anomaly_score=0.9 if archetype["archetype"] == "VELOCITY_ANOMALY_TRANSACTION" else 0.1,
+                    device_risk_indicator=0.8 if is_high_risk else 0.05,
+                    location_anomaly_score=0.75 if is_high_risk else 0.05,
+                    payment_instrument_risk=0.7 if is_high_risk else 0.1,
+                    behavior_change_score=0.8 if (is_high_risk or is_conflict) else 0.1,
+                    hour_of_day=3 if is_high_risk else 14,
+                    is_unusual_hour=is_high_risk,
+                    risk_label=1 if (is_high_risk or is_conflict) else 0,
+                    scenario_type="SIMULATION",
+                    risk_reason_codes=json.dumps([archetype["archetype"]]),
+                )
+                db.add(tx)
+                db.commit()
+                try:
+                    ml_res = risk_scoring_service.predict_transaction(tx)
+                    risk_prob = ml_res["risk_probability"]
+                    predicted_label = ml_res["predicted_label"]
+                except Exception:
+                    pass
+            finally:
+                db.close()
+        except Exception as db_exc:
+            logger.warning(f"[DemoSimulator] Could not persist simulated transaction: {db_exc}")
+
+        self._events_generated += 1
+        self._last_event_timestamp = now_iso
+
+        # Step 1: Broadcast TRANSACTION_RECEIVED
+        await publish_event(
+            event_type=EventType.TRANSACTION_RECEIVED.value,
+            transaction_id=sim_id,
+            actor_type=ActorType.SYSTEM.value,
+            severity=archetype["severity"],
+            payload={
+                "is_simulation": True,
+                "archetype": archetype["archetype"],
+                "description": archetype["description"],
+                "amount": archetype["amount"],
+                "currency": "INR",
+                "merchant_name": archetype["merchant_name"],
+                "payment_method": archetype["payment_method"],
+                "simulated_at": now_iso,
+            },
+        )
+
+        await asyncio.sleep(0.3)
+
+        # Step 2: Broadcast RISK_SCORE_GENERATED
+        await publish_event(
+            event_type=EventType.RISK_SCORE_GENERATED.value,
+            transaction_id=sim_id,
+            actor_type=ActorType.AI.value,
+            severity=archetype["severity"],
+            payload={
+                "is_simulation": True,
+                "archetype": archetype["archetype"],
+                "risk_probability": risk_prob,
+                "predicted_label": predicted_label,
+                "threshold": 0.40,
+            },
+        )
+
+        if archetype["archetype"] in ["ELEVATED_RISK_TRANSACTION", "VELOCITY_ANOMALY_TRANSACTION"]:
+            await asyncio.sleep(0.3)
+            await publish_event(
+                event_type=EventType.INVESTIGATION_STARTED.value,
+                transaction_id=sim_id,
+                actor_type=ActorType.SYSTEM.value,
+                severity=EventSeverity.WARNING.value,
+                payload={
+                    "is_simulation": True,
+                    "archetype": archetype["archetype"],
+                    "queue_status": "INVESTIGATING",
+                },
+            )
 
 
 demo_simulator = DemoSimulator()

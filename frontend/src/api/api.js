@@ -50,9 +50,17 @@ export const fetchReadinessStatus = async () => {
 };
 
 export const fetchTransactions = async () => {
-  const response = await authenticatedFetch(`${API_BASE}/transactions`);
+  const response = await authenticatedFetch(`${API_BASE}/transactions/`);
   if (!response.ok) {
     throw new Error('Failed to fetch transactions');
+  }
+  return response.json();
+};
+
+export const fetchOverviewMetrics = async () => {
+  const response = await authenticatedFetch(`${API_BASE}/transactions/overview-metrics`);
+  if (!response.ok) {
+    throw new Error('Failed to fetch overview metrics');
   }
   return response.json();
 };

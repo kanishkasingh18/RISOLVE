@@ -1,18 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { eventStreamClient } from './eventStream';
 import { CONNECTION_STATES } from './eventTypes';
+import { RealtimeContext } from './useRealtime';
 import { fetchDemoStatus, startDemoSimulation, stopDemoSimulation, pauseDemoSimulation } from '../api/api';
-
-const RealtimeContext = createContext({
-  connectionState: CONNECTION_STATES.DISCONNECTED,
-  events: [],
-  lastEvent: null,
-  demoStatus: null,
-  startDemo: async () => {},
-  stopDemo: async () => {},
-  pauseDemo: async () => {},
-  refreshDemoStatus: async () => {},
-});
 
 export function RealtimeProvider({ children }) {
   const [connectionState, setConnectionState] = useState(CONNECTION_STATES.CONNECTING);
@@ -101,8 +91,4 @@ export function RealtimeProvider({ children }) {
       {children}
     </RealtimeContext.Provider>
   );
-}
-
-export function useRealtime() {
-  return useContext(RealtimeContext);
 }

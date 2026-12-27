@@ -20,6 +20,7 @@ from app.services.risk_ops import (
 )
 from app.auth.dependencies import get_current_user, require_role
 from app.models.user import User, UserRole
+from app.core.logging import logger
 
 router = APIRouter()
 
@@ -46,8 +47,9 @@ def post_human_decision(
     except ValueError as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
     except Exception as err:
+        logger.error(f"Failed to record human decision for {transaction_id}: {err}", exc_info=True)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(err)
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to record human decision."
         )
 
 
@@ -64,8 +66,9 @@ def post_final_outcome(
     except ValueError as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
     except Exception as err:
+        logger.error(f"Failed to record final outcome for {transaction_id}: {err}", exc_info=True)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(err)
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to record final outcome."
         )
 
 
@@ -80,8 +83,9 @@ def post_reviewer_feedback(
         case = record_feedback(db, transaction_id, payload, reviewer_id=current_user.username)
         return case
     except Exception as err:
+        logger.error(f"Failed to record reviewer feedback for {transaction_id}: {err}", exc_info=True)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(err)
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to record reviewer feedback."
         )
 
 

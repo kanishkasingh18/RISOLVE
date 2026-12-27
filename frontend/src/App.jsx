@@ -3,6 +3,7 @@ import Dashboard from './components/Dashboard';
 import { Login } from './components/Login';
 import { fetchCurrentUser, clearToken } from './api/auth';
 import { setOnUnauthorizedCallback } from './api/api';
+import { RealtimeProvider } from './realtime/RealtimeContext';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -33,9 +34,9 @@ function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0d1117] text-slate-100 flex flex-col items-center justify-center font-mono">
-        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-xs text-slate-400">Verifying Operator Authentication...</p>
+      <div className="min-h-screen bg-[#F4F8F6] text-[#0F2922] flex flex-col items-center justify-center">
+        <div className="w-8 h-8 border-2 border-[#0D5C43] border-t-transparent rounded-full animate-spin mb-3"></div>
+        <p className="text-xs font-medium text-[#5A7168]">Verifying operator session...</p>
       </div>
     );
   }
@@ -45,7 +46,9 @@ function App() {
   }
 
   return (
-    <Dashboard currentUser={user} onLogout={handleLogout} />
+    <RealtimeProvider>
+      <Dashboard currentUser={user} onLogout={handleLogout} />
+    </RealtimeProvider>
   );
 }
 
